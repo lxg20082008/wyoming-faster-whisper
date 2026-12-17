@@ -260,6 +260,40 @@ prompt, ahead of anything discovered from Home Assistant.
 This biases `faster-whisper` and `qwen3-asr`, the backends that take a prompt.
 Others ignore it.
 
+### FunASR 热词纠错（Hotword Correction）
+
+FunASR（SenseVoice）识别低音质音频（如微信 8kHz AMR）时常见同音错字，例如「关闭布帘」被识别成「关闭不帘 / 不联 / 可联」。热词纠错在识别完成后按「错误词=>正确词」映射做文本替换（长词优先），修正这类错字。
+
+命令行内联用法：
+
+```sh
+script/run --stt-library funasr \
+    --funasr-hotwords $'不帘=>布帘\n不联=>布帘\n可联=>布帘'
+```
+
+或放到文件（`#` 开头为注释行）：
+
+```sh
+script/run --stt-library funasr     --funasr-hotwords-file /data/hotwords.txt
+```
+
+文件内容示例：
+
+```
+# 错误词=>正确词，每行一条
+不帘=>布帘
+不联=>布帘
+可联=>布帘
+```
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--funasr-hotwords` | | 内联热词映射，`错误词=>正确词`，每条一行。 |
+| `--funasr-hotwords-file` | | 热词映射文件路径（`#` 开头为注释行）。 |
+
+仅 FunASR 后端使用；其它后端忽略这两个参数。
+
+
 ### Distil-Whisper models are not compatible
 
 Distil-Whisper checkpoints (`Systran/faster-distil-whisper-*`, `distil-small.en`,
