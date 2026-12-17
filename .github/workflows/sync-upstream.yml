@@ -1,0 +1,54 @@
+name: sync-upstream
+
+# 每小时同步上游 OHF-Voice/wyoming-faster-whisper：
+# 1) 合并上游 main 到 fork main（保留热词补丁），触发 latest 镜像构建
+# 2) 发现上游新 release tag 时，在 fork 打同名 tag，触发对应版本镜像构建
+# 用 SYNC_PAT 推送，才能触发 build.yml（GITHUB_TOKEN 推送不会触发其它 workflow）
+
+on:
+  schedule:
+    - cron: '17 * * * *'   # 每小时第 17 分，避开整点
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT }}
+
+      - name: 配置 git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/OHF-Voice/wyoming-faster-whisper.git
+
+      - name: 同步上游 main（保留热词补丁）
+        run: |
+          git fetch upstream main
+          if git merge upstream/main --no-edit; then
+            git push origin main
+            echo "已同步 fork main 到上游最新（含热词补丁）"
+          else
+            echo "::warning::合并上游 main 冲突，需手动处理（热词补丁与上游改动冲突）"
+            git merge --abort
+          fi
+
+      - name: 同步上游新 release tag
+        run: |
+          LATEST_TAG=$(curl -sS https://api.github.com/repos/OHF-Voice/wyoming-faster-whisper/releases/latest | jq -r '.tag_name // empty')
+          if [ -z "$LATEST_TAG" ]; then
+            echo "上游无 release，跳过"; exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/$LATEST_TAG" >/dev/null; then
+            echo "fork 已有 tag $LATEST_TAG，跳过"; exit 0
+          fi
+          git tag "$LATEST_TAG"
+          git push origin "$LATEST_TAG"
+          echo "已在 fork 创建 tag $LATEST_TAG（触发版本镜像构建）"

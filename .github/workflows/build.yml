@@ -1,0 +1,49 @@
+name: build-and-publish
+
+# 构建并发布 Docker 镜像到 Docker Hub（imno9999/wyoming-faster-whisper）
+# push main → latest；push tag → 对应版本号 + latest
+# 镜像名对齐上游 rhasspy/wyoming-whisper，funasr 已在上游主代码，不再用 -funasr 后缀
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push (branch → latest)
+        if: github.ref_type == 'branch'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.DOCKER_USERNAME }}/wyoming-faster-whisper:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push (tag → 版本号 + latest)
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/wyoming-faster-whisper:latest
+            ${{ secrets.DOCKER_USERNAME }}/wyoming-faster-whisper:${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
